@@ -1,0 +1,681 @@
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
+local Camera = workspace.CurrentCamera
+local TweenService = game:GetService("TweenService")
+local Teams = game:GetService("Teams")
+
+local LocalPlayer = Players.LocalPlayer
+local Mouse = LocalPlayer:GetMouse()
+
+local Settings = {
+    Enabled = false,
+    ToggleKey = "RightAlt",
+    SilentAim = true,
+    TeamCheck = true,
+    VisibleCheck = true,
+    TargetPart = "Head",
+    TargetType = "All",
+    Prediction = 0.165,
+    BulletDrop = true,
+    WallHack = true,
+    WallTransparency = 0.3,
+    ShowSpawnPoints = true,
+    HitboxExpander = true,
+    HitboxSize = 2.5,
+    NinjaDrive = true,
+    DriveSpeed = 150,
+    FOV = 200,
+    ShowFOV = true,
+    MaxDistance = 2000,
+    HitChance = 100,
+    PriorityMode = "Crosshair",
+    LeakMode = false,
+    RainbowUI = false
+}
+
+local Targets = {}
+local SpawnPoints = {}
+local OriginalTransparencies = {}
+local UI = {}
+
+local function CreateUI()
+    local ScreenGui = Instance.new("ScreenGui")
+    ScreenGui.Name = "NexusUI"
+    ScreenGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+    ScreenGui.ResetOnSpawn = false
+    
+    local MainFrame = Instance.new("Frame")
+    MainFrame.Name = "MainFrame"
+    MainFrame.Parent = ScreenGui
+    MainFrame.BackgroundColor3 = Color3.new(0.08, 0.08, 0.08)
+    MainFrame.BackgroundTransparency = 0.1
+    MainFrame.BorderSizePixel = 0
+    MainFrame.Position = UDim2.new(0.02, 0, 0.1, 0)
+    MainFrame.Size = UDim2.new(0, 350, 0, 500)
+    MainFrame.Active = true
+    MainFrame.Draggable = true
+    
+    local UICorner = Instance.new("UICorner")
+    UICorner.CornerRadius = UDim.new(0, 10)
+    UICorner.Parent = MainFrame
+    
+    local TitleBar = Instance.new("Frame")
+    TitleBar.Name = "TitleBar"
+    TitleBar.Parent = MainFrame
+    TitleBar.BackgroundColor3 = Color3.new(0.15, 0.15, 0.15)
+    TitleBar.BorderSizePixel = 0
+    TitleBar.Size = UDim2.new(1, 0, 0, 35)
+    
+    local TitleCorner = Instance.new("UICorner")
+    TitleCorner.CornerRadius = UDim.new(0, 10)
+    TitleCorner.Parent = TitleBar
+    
+    local Title = Instance.new("TextLabel")
+    Title.Parent = TitleBar
+    Title.BackgroundTransparency = 1
+    Title.Size = UDim2.new(1, -40, 1, 0)
+    Title.Position = UDim2.new(0, 10, 0, 0)
+    Title.Text = "Nexus V1.38"
+    Title.TextColor3 = Color3.new(1, 1, 1)
+    Title.TextXAlignment = Enum.TextXAlignment.Left
+    Title.Font = Enum.Font.GothamBold
+    Title.TextSize = 18
+    
+    local ViewerCount = Instance.new("TextLabel")
+    ViewerCount.Parent = TitleBar
+    ViewerCount.BackgroundTransparency = 1
+    ViewerCount.Size = UDim2.new(0, 80, 1, 0)
+    ViewerCount.Position = UDim2.new(1, -110, 0, 0)
+    ViewerCount.Text = "1人正在看"
+    ViewerCount.TextColor3 = Color3.new(0.5, 0.8, 1)
+    ViewerCount.Font = Enum.Font.Gotham
+    ViewerCount.TextSize = 12
+    
+    local CloseBtn = Instance.new("TextButton")
+    CloseBtn.Parent = TitleBar
+    CloseBtn.BackgroundTransparency = 1
+    CloseBtn.Size = UDim2.new(0, 30, 1, 0)
+    CloseBtn.Position = UDim2.new(1, -30, 0, 0)
+    CloseBtn.Text = "X"
+    CloseBtn.TextColor3 = Color3.new(1, 0.4, 0.4)
+    CloseBtn.Font = Enum.Font.GothamBold
+    CloseBtn.TextSize = 18
+    
+    CloseBtn.MouseButton1Click:Connect(function()
+        ScreenGui:Destroy()
+    end)
+    
+    local TabHolder = Instance.new("Frame")
+    TabHolder.Parent = MainFrame
+    TabHolder.BackgroundColor3 = Color3.new(0.12, 0.12, 0.12)
+    TabHolder.BorderSizePixel = 0
+    TabHolder.Position = UDim2.new(0, 0, 0, 40)
+    TabHolder.Size = UDim2.new(1, 0, 0, 40)
+    
+    local Tabs = {"主页", "主设置", "目标", "视觉", "杂项", "UI设置"}
+    local TabButtons = {}
+    
+    for i, tabName in ipairs(Tabs) do
+        local TabBtn = Instance.new("TextButton")
+        TabBtn.Parent = TabHolder
+        TabBtn.BackgroundColor3 = i == 1 and Color3.new(0.25, 0.25, 0.25) or Color3.new(0.15, 0.15, 0.15)
+        TabBtn.Size = UDim2.new(1/#Tabs, -1, 1, -2)
+        TabBtn.Position = UDim2.new((i-1)/#Tabs, 0, 0, 0)
+        TabBtn.Text = tabName
+        TabBtn.TextColor3 = Color3.new(1, 1, 1)
+        TabBtn.Font = Enum.Font.Gotham
+        TabBtn.TextSize = 13
+        
+        table.insert(TabButtons, TabBtn)
+    end
+    
+    local ContentFrame = Instance.new("ScrollingFrame")
+    ContentFrame.Parent = MainFrame
+    ContentFrame.BackgroundTransparency = 1
+    ContentFrame.Position = UDim2.new(0, 5, 0, 85)
+    ContentFrame.Size = UDim2.new(1, -10, 1, -90)
+    ContentFrame.CanvasSize = UDim2.new(0, 0, 0, 600)
+    ContentFrame.ScrollBarThickness = 5
+    ContentFrame.ScrollBarImageColor3 = Color3.new(0.3, 0.3, 0.3)
+    
+    local function ClearContent()
+        for _, v in ipairs(ContentFrame:GetChildren()) do
+            if v:IsA("Frame") then
+                v:Destroy()
+            end
+        end
+    end
+    
+    local function CreateToggle(parent, text, setting, yPos)
+        local Frame = Instance.new("Frame")
+        Frame.Parent = parent
+        Frame.BackgroundTransparency = 1
+        Frame.Size = UDim2.new(1, 0, 0, 35)
+        Frame.Position = UDim2.new(0, 0, 0, yPos)
+        
+        local Label = Instance.new("TextLabel")
+        Label.Parent = Frame
+        Label.BackgroundTransparency = 1
+        Label.Size = UDim2.new(0.6, 0, 1, 0)
+        Label.Position = UDim2.new(0, 10, 0, 0)
+        Label.Text = text
+        Label.TextColor3 = Color3.new(1, 1, 1)
+        Label.TextXAlignment = Enum.TextXAlignment.Left
+        Label.Font = Enum.Font.Gotham
+        Label.TextSize = 14
+        
+        local Toggle = Instance.new("TextButton")
+        Toggle.Parent = Frame
+        Toggle.BackgroundColor3 = Settings[setting] and Color3.new(0.2, 0.8, 0.2) or Color3.new(0.3, 0.3, 0.3)
+        Toggle.Size = UDim2.new(0, 50, 0, 25)
+        Toggle.Position = UDim2.new(1, -60, 0.5, -12.5)
+        Toggle.Text = Settings[setting] and "ON" or "OFF"
+        Toggle.TextColor3 = Color3.new(1, 1, 1)
+        Toggle.Font = Enum.Font.Gotham
+        Toggle.TextSize = 12
+        
+        local ToggleCorner = Instance.new("UICorner")
+        ToggleCorner.CornerRadius = UDim.new(0, 4)
+        ToggleCorner.Parent = Toggle
+        
+        Toggle.MouseButton1Click:Connect(function()
+            Settings[setting] = not Settings[setting]
+            Toggle.BackgroundColor3 = Settings[setting] and Color3.new(0.2, 0.8, 0.2) or Color3.new(0.3, 0.3, 0.3)
+            Toggle.Text = Settings[setting] and "ON" or "OFF"
+        end)
+        
+        return Frame
+    end
+    
+    local function CreateSlider(parent, text, setting, min, max, unit, yPos)
+        local Frame = Instance.new("Frame")
+        Frame.Parent = parent
+        Frame.BackgroundTransparency = 1
+        Frame.Size = UDim2.new(1, 0, 0, 45)
+        Frame.Position = UDim2.new(0, 0, 0, yPos)
+        
+        local Label = Instance.new("TextLabel")
+        Label.Parent = Frame
+        Label.BackgroundTransparency = 1
+        Label.Size = UDim2.new(1, -10, 0, 20)
+        Label.Position = UDim2.new(0, 10, 0, 0)
+        Label.Text = text .. ": " .. tostring(Settings[setting]) .. unit
+        Label.TextColor3 = Color3.new(1, 1, 1)
+        Label.TextXAlignment = Enum.TextXAlignment.Left
+        Label.Font = Enum.Font.Gotham
+        Label.TextSize = 14
+        
+        local SliderBg = Instance.new("Frame")
+        SliderBg.Parent = Frame
+        SliderBg.BackgroundColor3 = Color3.new(0.25, 0.25, 0.25)
+        SliderBg.Size = UDim2.new(1, -20, 0, 8)
+        SliderBg.Position = UDim2.new(0, 10, 0, 25)
+        
+        local SliderCorner = Instance.new("UICorner")
+        SliderCorner.CornerRadius = UDim.new(0, 4)
+        SliderCorner.Parent = SliderBg
+        
+        local Fill = Instance.new("Frame")
+        Fill.Parent = SliderBg
+        Fill.BackgroundColor3 = Color3.new(0.2, 0.6, 1)
+        Fill.Size = UDim2.new((Settings[setting] - min) / (max - min), 0, 1, 0)
+        Fill.BorderSizePixel = 0
+        
+        local FillCorner = Instance.new("UICorner")
+        FillCorner.CornerRadius = UDim.new(0, 4)
+        FillCorner.Parent = Fill
+        
+        local dragging = false
+        
+        Fill.InputBegan:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.MouseButton1 then
+                dragging = true
+            end
+        end)
+        
+        UserInputService.InputChanged:Connect(function(input)
+            if dragging and input.UserInputType == Enum.UserInputType.MouseMovement then
+                local mousePos = UserInputService:GetMouseLocation()
+                local absPos = SliderBg.AbsolutePosition
+                local size = SliderBg.AbsoluteSize.X
+                local relative = math.clamp((mousePos.X - absPos.X) / size, 0, 1)
+                local newValue = min + (max - min) * relative
+                Settings[setting] = math.floor(newValue * 10) / 10
+                Label.Text = text .. ": " .. tostring(Settings[setting]) .. unit
+                Fill.Size = UDim2.new(relative, 0, 1, 0)
+            end
+        end)
+        
+        UserInputService.InputEnded:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.MouseButton1 then
+                dragging = false
+            end
+        end)
+        
+        return Frame
+    end
+    
+    local function CreateDropdown(parent, text, setting, options, yPos)
+        local Frame = Instance.new("Frame")
+        Frame.Parent = parent
+        Frame.BackgroundTransparency = 1
+        Frame.Size = UDim2.new(1, 0, 0, 35)
+        Frame.Position = UDim2.new(0, 0, 0, yPos)
+        
+        local Label = Instance.new("TextLabel")
+        Label.Parent = Frame
+        Label.BackgroundTransparency = 1
+        Label.Size = UDim2.new(0.5, 0, 1, 0)
+        Label.Position = UDim2.new(0, 10, 0, 0)
+        Label.Text = text
+        Label.TextColor3 = Color3.new(1, 1, 1)
+        Label.TextXAlignment = Enum.TextXAlignment.Left
+        Label.Font = Enum.Font.Gotham
+        Label.TextSize = 14
+        
+        local DropBtn = Instance.new("TextButton")
+        DropBtn.Parent = Frame
+        DropBtn.BackgroundColor3 = Color3.new(0.2, 0.2, 0.2)
+        DropBtn.Size = UDim2.new(0, 100, 0, 25)
+        DropBtn.Position = UDim2.new(1, -110, 0.5, -12.5)
+        DropBtn.Text = tostring(Settings[setting])
+        DropBtn.TextColor3 = Color3.new(1, 1, 1)
+        DropBtn.Font = Enum.Font.Gotham
+        DropBtn.TextSize = 12
+        
+        local DropCorner = Instance.new("UICorner")
+        DropCorner.CornerRadius = UDim.new(0, 4)
+        DropCorner.Parent = DropBtn
+        
+        DropBtn.MouseButton1Click:Connect(function()
+            local currentIndex = table.find(options, Settings[setting]) or 1
+            local nextIndex = currentIndex % #options + 1
+            Settings[setting] = options[nextIndex]
+            DropBtn.Text = tostring(Settings[setting])
+        end)
+        
+        return Frame
+    end
+    
+    local function CreateHomeTab()
+        ClearContent()
+        local yPos = 5
+        
+        CreateToggle(ContentFrame, "启用", "Enabled", yPos)
+        yPos = yPos + 40
+        
+        local KeyFrame = Instance.new("Frame")
+        KeyFrame.Parent = ContentFrame
+        KeyFrame.BackgroundTransparency = 1
+        KeyFrame.Size = UDim2.new(1, 0, 0, 35)
+        KeyFrame.Position = UDim2.new(0, 0, 0, yPos)
+        
+        local KeyLabel = Instance.new("TextLabel")
+        KeyLabel.Parent = KeyFrame
+        KeyLabel.BackgroundTransparency = 1
+        KeyLabel.Size = UDim2.new(0.5, 0, 1, 0)
+        KeyLabel.Position = UDim2.new(0, 10, 0, 0)
+        KeyLabel.Text = "Toggle Key"
+        KeyLabel.TextColor3 = Color3.new(1, 1, 1)
+        KeyLabel.TextXAlignment = Enum.TextXAlignment.Left
+        KeyLabel.Font = Enum.Font.Gotham
+        KeyLabel.TextSize = 14
+        
+        local KeyBtn = Instance.new("TextButton")
+        KeyBtn.Parent = KeyFrame
+        KeyBtn.BackgroundColor3 = Color3.new(0.2, 0.2, 0.2)
+        KeyBtn.Size = UDim2.new(0, 100, 0, 25)
+        KeyBtn.Position = UDim2.new(1, -110, 0.5, -12.5)
+        KeyBtn.Text = Settings.ToggleKey
+        KeyBtn.TextColor3 = Color3.new(1, 1, 1)
+        KeyBtn.Font = Enum.Font.Gotham
+        KeyBtn.TextSize = 12
+        
+        local KeyCorner = Instance.new("UICorner")
+        KeyCorner.CornerRadius = UDim.new(0, 4)
+        KeyCorner.Parent = KeyBtn
+        
+        KeyBtn.MouseButton1Click:Connect(function()
+            KeyBtn.Text = "..."
+            local connection
+            connection = UserInputService.InputBegan:Connect(function(input)
+                if input.UserInputType == Enum.UserInputType.Keyboard then
+                    Settings.ToggleKey = input.KeyCode.Name
+                    KeyBtn.Text = Settings.ToggleKey
+                    connection:Disconnect()
+                end
+            end)
+        end)
+        
+        yPos = yPos + 40
+        CreateToggle(ContentFrame, "Silent Aim", "SilentAim", yPos)
+        yPos = yPos + 40
+        
+        local SearchFrame = Instance.new("Frame")
+        SearchFrame.Parent = ContentFrame
+        SearchFrame.BackgroundTransparency = 1
+        SearchFrame.Size = UDim2.new(1, 0, 0, 35)
+        SearchFrame.Position = UDim2.new(0, 0, 0, yPos)
+        
+        local SearchLabel = Instance.new("TextLabel")
+        SearchLabel.Parent = SearchFrame
+        SearchLabel.BackgroundTransparency = 1
+        SearchLabel.Size = UDim2.new(0.5, 0, 1, 0)
+        SearchLabel.Position = UDim2.new(0, 10, 0, 0)
+        SearchLabel.Text = "Search"
+        SearchLabel.TextColor3 = Color3.new(1, 1, 1)
+        SearchLabel.TextXAlignment = Enum.TextXAlignment.Left
+        SearchLabel.Font = Enum.Font.Gotham
+        SearchLabel.TextSize = 14
+        
+        local SearchBox = Instance.new("TextBox")
+        SearchBox.Parent = SearchFrame
+        SearchBox.BackgroundColor3 = Color3.new(0.2, 0.2, 0.2)
+        SearchBox.Size = UDim2.new(0, 100, 0, 25)
+        SearchBox.Position = UDim2.new(1, -110, 0.5, -12.5)
+        SearchBox.PlaceholderText = "玩家名"
+        SearchBox.Text = ""
+        SearchBox.TextColor3 = Color3.new(1, 1, 1)
+        SearchBox.Font = Enum.Font.Gotham
+        SearchBox.TextSize = 12
+        
+        local SearchCorner = Instance.new("UICorner")
+        SearchCorner.CornerRadius = UDim.new(0, 4)
+        SearchCorner.Parent = SearchBox
+        
+        yPos = yPos + 40
+        CreateToggle(ContentFrame, "Lock", "LockTarget", yPos)
+    end
+    
+    local function CreateMainTab()
+        ClearContent()
+        local yPos = 5
+        
+        CreateDropdown(ContentFrame, "目标种类", "TargetType", {"所有", "敌人", "队友"}, yPos)
+        yPos = yPos + 40
+        CreateToggle(ContentFrame, "队伍检查", "TeamCheck", yPos)
+        yPos = yPos + 40
+        CreateToggle(ContentFrame, "可见性检查", "VisibleCheck", yPos)
+        yPos = yPos + 40
+        CreateDropdown(ContentFrame, "目标部位", "TargetPart", {"Head", "Torso", "HumanoidRootPart", "Random"}, yPos)
+        yPos = yPos + 40
+        CreateDropdown(ContentFrame, "优先模式", "PriorityMode", {"Crosshair", "Distance", "Health"}, yPos)
+        yPos = yPos + 40
+        CreateToggle(ContentFrame, "漏打模式", "LeakMode", yPos)
+    end
+    
+    local function CreateVisualTab()
+        ClearContent()
+        local yPos = 5
+        
+        CreateToggle(ContentFrame, "穿墙", "WallHack", yPos)
+        yPos = yPos + 40
+        CreateSlider(ContentFrame, "最大距离", "MaxDistance", 100, 2000, "studs", yPos)
+        yPos = yPos + 50
+        CreateSlider(ContentFrame, "命中率", "HitChance", 0, 100, "%", yPos)
+        yPos = yPos + 50
+        CreateToggle(ContentFrame, "准星最近", "ShowFOV", yPos)
+    end
+    
+    local function CreateMiscTab()
+        ClearContent()
+        local yPos = 5
+        
+        CreateToggle(ContentFrame, "Hitbox Expander", "HitboxExpander", yPos)
+        yPos = yPos + 40
+        CreateSlider(ContentFrame, "Hitbox Size", "HitboxSize", 1, 5, "x", yPos)
+        yPos = yPos + 50
+        CreateToggle(ContentFrame, "Ninja Drive", "NinjaDrive", yPos)
+        yPos = yPos + 40
+        CreateSlider(ContentFrame, "Drive Speed", "DriveSpeed", 50, 300, "", yPos)
+        yPos = yPos + 50
+        CreateToggle(ContentFrame, "Show Spawn Points", "ShowSpawnPoints", yPos)
+    end
+    
+    local function CreateUITab()
+        ClearContent()
+        local yPos = 5
+        
+        CreateToggle(ContentFrame, "Rainbow UI", "RainbowUI", yPos)
+        yPos = yPos + 40
+        CreateSlider(ContentFrame, "FOV Size", "FOV", 50, 500, "", yPos)
+    end
+    
+    TabButtons[1].MouseButton1Click:Connect(CreateHomeTab)
+    TabButtons[2].MouseButton1Click:Connect(CreateMainTab)
+    TabButtons[3].MouseButton1Click:Connect(function()
+        ClearContent()
+        local yPos = 5
+        CreateToggle(ContentFrame, "队伍检查", "TeamCheck", yPos)
+        yPos = yPos + 40
+        CreateToggle(ContentFrame, "可见性检查", "VisibleCheck", yPos)
+        yPos = yPos + 40
+        CreateDropdown(ContentFrame, "目标部位", "TargetPart", {"Head", "Torso", "HumanoidRootPart", "Random"}, yPos)
+    end)
+    
+    TabButtons[4].MouseButton1Click:Connect(CreateVisualTab)
+    TabButtons[5].MouseButton1Click:Connect(CreateMiscTab)
+    TabButtons[6].MouseButton1Click:Connect(CreateUITab)
+    
+    CreateHomeTab()
+    
+    if Settings.RainbowUI then
+        local hue = 0
+        RunService.RenderStepped:Connect(function()
+            hue = (hue + 0.001) % 1
+            TitleBar.BackgroundColor3 = Color3.fromHSV(hue, 0.8, 0.3)
+        end)
+    end
+end
+
+local function GetClosestTarget()
+    local Closest = nil
+    local ShortestDistance = Settings.FOV
+    
+    for _, Player in ipairs(Players:GetPlayers()) do
+        if Player ~= LocalPlayer and Player.Character and Player.Character:FindFirstChild("Humanoid") then
+            local Humanoid = Player.Character.Humanoid
+            local RootPart = Player.Character:FindFirstChild("HumanoidRootPart") or Player.Character:FindFirstChild("Torso")
+            
+            if RootPart and Humanoid.Health > 0 then
+                local Distance = (RootPart.Position - Camera.CFrame.Position).Magnitude
+                if Distance > Settings.MaxDistance then
+                    continue
+                end
+                
+                if Settings.TargetType == "敌人" and Player.Team and LocalPlayer.Team and Player.Team == LocalPlayer.Team then
+                    continue
+                end
+                if Settings.TargetType == "队友" and Player.Team and LocalPlayer.Team and Player.Team ~= LocalPlayer.Team then
+                    continue
+                end
+                
+                if Settings.TeamCheck and Player.Team and LocalPlayer.Team and Player.Team == LocalPlayer.Team then
+                    continue
+                end
+                
+                if Settings.VisibleCheck then
+                    local RaycastParams = RaycastParams.new()
+                    RaycastParams.FilterDescendantsInstances = {LocalPlayer.Character, Player.Character}
+                    RaycastParams.FilterType = Enum.RaycastFilterType.Blacklist
+                    
+                    local Direction = (RootPart.Position - Camera.CFrame.Position).Unit * Distance
+                    local Result = Workspace:Raycast(Camera.CFrame.Position, Direction, RaycastParams)
+                    
+                    if Result and Result.Instance and Result.Instance:IsDescendantOf(Player.Character) == false then
+                        continue
+                    end
+                end
+                
+                local ScreenPos, OnScreen = Camera:WorldToViewportPoint(RootPart.Position)
+                local ScreenDistance = (Vector2.new(Mouse.X, Mouse.Y) - Vector2.new(ScreenPos.X, ScreenPos.Y)).Magnitude
+                
+                if OnScreen and ScreenDistance < ShortestDistance then
+                    if Settings.HitChance < 100 then
+                        if math.random(1, 100) > Settings.HitChance then
+                            continue
+                        end
+                    end
+                    ShortestDistance = ScreenDistance
+                    Closest = Player
+                end
+            end
+        end
+    end
+    
+    return Closest
+end
+
+local function GetTargetPart(Character)
+    if Settings.TargetPart == "Random" then
+        local parts = {"Head", "Torso", "HumanoidRootPart", "Left Arm", "Right Arm", "Left Leg", "Right Leg"}
+        local validParts = {}
+        for _, partName in ipairs(parts) do
+            local part = Character:FindFirstChild(partName)
+            if part then
+                table.insert(validParts, part)
+            end
+        end
+        if #validParts > 0 then
+            return validParts[math.random(1, #validParts)]
+        end
+    end
+    
+    local Part = Character:FindFirstChild(Settings.TargetPart)
+    if not Part then
+        Part = Character:FindFirstChild("HumanoidRootPart") or Character:FindFirstChild("Torso")
+    end
+    return Part
+end
+
+local function PredictPosition(TargetPart)
+    if not TargetPart then return nil end
+    
+    local Velocity = TargetPart.Velocity or Vector3.new(0, 0, 0)
+    local PredictedPos = TargetPart.Position + (Velocity * Settings.Prediction)
+    
+    return PredictedPos
+end
+
+local function SetupWallHack()
+    for _, Player in ipairs(Players:GetPlayers()) do
+        if Player ~= LocalPlayer and Player.Character then
+            for _, Part in ipairs(Player.Character:GetDescendants()) do
+                if Part:IsA("BasePart") and not Part:IsDescendantOf(LocalPlayer.Character) then
+                    OriginalTransparencies[Part] = Part.Transparency
+                    Part.Transparency = Settings.WallTransparency
+                    Part.LocalTransparencyModifier = Settings.WallTransparency
+                end
+            end
+        end
+    end
+end
+
+local function ExpandHitboxes()
+    for _, Player in ipairs(Players:GetPlayers()) do
+        if Player ~= LocalPlayer and Player.Character then
+            for _, Part in ipairs(Player.Character:GetDescendants()) do
+                if Part:IsA("BasePart") and Part.Name ~= "HumanoidRootPart" then
+                    Part.Size = Part.Size * Settings.HitboxSize
+                end
+            end
+        end
+    end
+end
+
+local function NinjaDrive()
+    if LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then
+        local Root = LocalPlayer.Character.HumanoidRootPart
+        local MoveDirection = Vector3.new()
+        
+        if UserInputService:IsKeyDown(Enum.KeyCode.W) then
+            MoveDirection = MoveDirection + Camera.CFrame.LookVector
+        end
+        if UserInputService:IsKeyDown(Enum.KeyCode.S) then
+            MoveDirection = MoveDirection - Camera.CFrame.LookVector
+        end
+        if UserInputService:IsKeyDown(Enum.KeyCode.A) then
+            MoveDirection = MoveDirection - Camera.CFrame.RightVector
+        end
+        if UserInputService:IsKeyDown(Enum.KeyCode.D) then
+            MoveDirection = MoveDirection + Camera.CFrame.RightVector
+        end
+        
+        if MoveDirection.Magnitude > 0 then
+            Root.Velocity = MoveDirection.Unit * Settings.DriveSpeed
+        end
+    end
+end
+
+RunService.RenderStepped:Connect(function()
+    if not Settings.Enabled then return end
+    
+    if Settings.SilentAim then
+        local Target = GetClosestTarget()
+        if Target and Target.Character then
+            local TargetPart = GetTargetPart(Target.Character)
+            if TargetPart then
+                local PredictedPos = PredictPosition(TargetPart)
+                if PredictedPos then
+                    local CameraPos = Camera.CFrame.Position
+                    local Direction = (PredictedPos - CameraPos).Unit
+                    local SmoothDirection = Camera.CFrame.LookVector:Lerp(Direction, 1 - 0.7)
+                    Camera.CFrame = CFrame.lookAt(CameraPos, CameraPos + SmoothDirection)
+                end
+            end
+        end
+    end
+    
+    if Settings.WallHack then
+        SetupWallHack()
+    end
+    
+    if Settings.HitboxExpander then
+        ExpandHitboxes()
+    end
+    
+    if Settings.NinjaDrive then
+        NinjaDrive()
+    end
+end)
+
+UserInputService.InputBegan:Connect(function(Input, GameProcessed)
+    if GameProcessed then return end
+    
+    if Input.KeyCode == Enum.KeyCode[Settings.ToggleKey] then
+        Settings.Enabled = not Settings.Enabled
+    elseif Input.KeyCode == Enum.KeyCode.F1 then
+        Settings.WallHack = not Settings.WallHack
+        if not Settings.WallHack then
+            for Part, Trans in pairs(OriginalTransparencies) do
+                if Part then
+                    Part.Transparency = Trans
+                end
+            end
+        end
+    end
+end)
+
+local Drawing = loadstring(game:HttpGet("https://raw.githubusercontent.com/chipsahoy1/DrawingLib/main/Source"))()
+local Circle = Drawing.new("Circle")
+Circle.Thickness = 1
+Circle.NumSides = 60
+Circle.Radius = Settings.FOV
+Circle.Filled = false
+Circle.Visible = Settings.ShowFOV
+Circle.Color = Color3.new(1, 1, 1)
+Circle.Transparency = 1
+
+RunService.Heartbeat:Connect(function()
+    if Settings.ShowFOV and Settings.Enabled then
+        Circle.Radius = Settings.FOV
+        Circle.Position = Vector2.new(Mouse.X, Mouse.Y)
+        Circle.Visible = true
+    else
+        Circle.Visible = false
+    end
+end)
+
+CreateUI()
